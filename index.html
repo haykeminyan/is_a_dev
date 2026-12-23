@@ -1,448 +1,164 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>system_status --watch</title>
-<style>
-  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Mono:wght@400;700&display=swap');
-
-  :root{
-    --bg:            #0a0d0a;
-    --bg-raised:     #0f130f;
-    --panel:         #11150f;
-    --border:        #1e281c;
-    --border-bright: #2c3a28;
-    --text:          #d9f5d6;
-    --text-dim:      #7f9c7a;
-    --muted:         #566b52;
-    --up:            #39ff6a;
-    --up-dim:        rgba(57,255,106,0.14);
-    --down:          #ff5c5c;
-    --down-dim:      rgba(255,92,92,0.14);
-    --pending:       #ffc85c;
-    --pending-dim:   rgba(255,200,92,0.14);
-    --font-display:  'Space Mono', monospace;
-    --font-body:     'JetBrains Mono', monospace;
-  }
-
-  *{ box-sizing:border-box; }
-
-  html,body{
-    margin:0; padding:0;
-    background:var(--bg);
-    color:var(--text);
-    font-family:var(--font-body);
-    min-height:100vh;
-  }
-
-  body{
-    background-image:
-      radial-gradient(ellipse at top left, rgba(57,255,106,0.05), transparent 55%),
-      radial-gradient(ellipse at bottom right, rgba(57,255,106,0.035), transparent 55%);
-  }
-
-  @media (prefers-reduced-motion: reduce){
-    *{ animation-duration:0.01ms !important; animation-iteration-count:1 !important; transition-duration:0.01ms !important; }
-  }
-
-  .wrap{
-    max-width:1040px;
-    margin:0 auto;
-    padding:28px 20px 60px;
-  }
-
-  /* ---------- TOPBAR ---------- */
-  .topbar{
-    border:1px solid var(--border);
-    background:var(--panel);
-    border-radius:6px;
-    padding:16px 20px;
-    margin-bottom:22px;
-  }
-  .topbar-row{
-    display:flex; align-items:center; justify-content:space-between;
-    flex-wrap:wrap; gap:10px;
-  }
-  .prompt{
-    font-family:var(--font-display);
-    font-size:15px; letter-spacing:0.02em;
-    color:var(--text);
-  }
-  .prompt .path{ color:var(--muted); }
-  .prompt .cmd{ color:var(--up); }
-  .cursor{
-    display:inline-block; width:8px; height:15px; background:var(--up);
-    margin-left:2px; vertical-align:-2px;
-    animation:blink 1s steps(1) infinite;
-  }
-  @keyframes blink{ 50%{ opacity:0; } }
-
-  .clock{
-    font-size:13px; color:var(--text-dim); letter-spacing:0.03em;
-    font-variant-numeric:tabular-nums;
-  }
-
-  .status-pill{
-    display:inline-flex; align-items:center; gap:8px;
-    font-size:12px; letter-spacing:0.08em; text-transform:uppercase;
-    padding:6px 12px; border-radius:100px;
-    border:1px solid var(--border-bright);
-    margin-top:12px;
-  }
-  .status-pill .dot{
-    width:8px; height:8px; border-radius:50%;
-    box-shadow:0 0 8px currentColor;
-    animation:pulse 2s ease-in-out infinite;
-  }
-  @keyframes pulse{ 0%,100%{ opacity:1; } 50%{ opacity:0.45; } }
-  .status-pill.ok{ color:var(--up); background:var(--up-dim); border-color:rgba(57,255,106,0.3); }
-  .status-pill.bad{ color:var(--down); background:var(--down-dim); border-color:rgba(255,92,92,0.3); }
-  .status-pill.pending{ color:var(--pending); background:var(--pending-dim); border-color:rgba(255,200,92,0.3); }
-
-  /* ---------- GRID OF CARDS ---------- */
-  .grid{
-    display:grid;
-    grid-template-columns:repeat(3, 1fr);
-    gap:14px;
-    margin-bottom:22px;
-  }
-  @media (max-width:760px){ .grid{ grid-template-columns:1fr; } }
-
-  .card{
-    border:1px solid var(--border);
-    background:var(--panel);
-    border-radius:6px;
-    padding:16px 16px 14px;
-    position:relative;
-    overflow:hidden;
-    transition:border-color 0.2s ease;
-  }
-  .card.ok{ border-color:rgba(57,255,106,0.22); }
-  .card.bad{ border-color:rgba(255,92,92,0.3); }
-  .card::before{
-    content:"";
-    position:absolute; top:0; left:0; right:0; height:2px;
-    background:var(--muted);
-  }
-  .card.ok::before{ background:var(--up); box-shadow:0 0 10px var(--up); }
-  .card.bad::before{ background:var(--down); box-shadow:0 0 10px var(--down); }
-  .card.pending::before{ background:var(--pending); }
-
-  .card-top{ display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
-  .card-name{
-    font-family:var(--font-display); font-size:14px; color:var(--text);
-    word-break:break-all;
-  }
-  .card-badge{
-    font-size:10.5px; letter-spacing:0.08em; text-transform:uppercase;
-    padding:3px 8px; border-radius:3px; white-space:nowrap;
-  }
-  .card-badge.ok{ color:var(--up); background:var(--up-dim); }
-  .card-badge.bad{ color:var(--down); background:var(--down-dim); }
-  .card-badge.pending{ color:var(--pending); background:var(--pending-dim); }
-
-  .card-code{
-    font-family:var(--font-display); font-size:18px; letter-spacing:0.03em; margin:14px 0 2px;
-    color:var(--text);
-  }
-  .card-code.bad{ color:var(--down); }
-  .card-code.ok{ color:var(--up); }
-  .card-meta{ font-size:11px; color:var(--muted); }
-  .card-meta .err{ color:var(--down); }
-
-  .history{
-    display:flex; gap:3px; margin-top:14px;
-  }
-  .history .tick{
-    flex:1; height:16px; border-radius:2px; background:var(--border);
-  }
-  .history .tick.ok{ background:var(--up); opacity:0.85; }
-  .history .tick.bad{ background:var(--down); opacity:0.9; }
-  .history .tick.empty{ background:var(--border); opacity:0.4; }
-
-  /* ---------- LOG PANEL ---------- */
-  .log-panel{
-    border:1px solid var(--border);
-    background:#080a08;
-    border-radius:6px;
-    overflow:hidden;
-  }
-  .log-header{
-    padding:10px 16px; border-bottom:1px solid var(--border);
-    font-size:12px; color:var(--text-dim); letter-spacing:0.03em;
-    display:flex; justify-content:space-between; align-items:center;
-    background:var(--panel);
-  }
-  .log-header .sweep{ color:var(--muted); font-size:11px; }
-  .log-body{
-    height:230px; overflow-y:auto;
-    padding:10px 16px; font-size:12px; line-height:1.9;
-  }
-  .log-body::-webkit-scrollbar{ width:8px; }
-  .log-body::-webkit-scrollbar-thumb{ background:var(--border-bright); border-radius:4px; }
-  .log-line{ white-space:pre; color:var(--text-dim); }
-  .log-line .t{ color:var(--muted); }
-  .log-line .ok{ color:var(--up); }
-  .log-line .bad{ color:var(--down); }
-  .log-line .sys{ color:var(--pending); }
-  .log-empty{ color:var(--muted); }
-
-  /* ---------- FOOTER ---------- */
-  .footer{
-    display:flex; align-items:center; justify-content:space-between;
-    margin-top:16px; flex-wrap:wrap; gap:10px;
-  }
-  .countdown{ font-size:12px; color:var(--muted); }
-  .countdown b{ color:var(--text-dim); font-variant-numeric:tabular-nums; }
-
-  .banner{
-    display:none;
-    border:1px solid rgba(255,92,92,0.35); background:var(--down-dim);
-    color:var(--down); font-size:12px; padding:10px 14px; border-radius:5px;
-    margin-bottom:16px; line-height:1.6;
-  }
-  .banner.show{ display:block; }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ayk Eminyan: Python backend and AI engineer</title>
+  <meta name="description" content="Climb the career of Ayk Eminyan, Python backend and AI engineer, through a rotating underground town. One level per job, and the top is still being built.">
+  <meta name="author" content="Ayk Eminyan">
+  <meta name="theme-color" content="#0d100d">
+  <link rel="canonical" href="https://haykeminyan.is-a.dev/">
+  <link rel="icon" href="favicon.ico" sizes="32x32">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+  <meta property="og:type" content="profile">
+  <meta property="og:site_name" content="Ayk Eminyan">
+  <meta property="og:title" content="Ayk Eminyan: Python backend and AI engineer">
+  <meta property="og:description" content="Climb the career of Ayk Eminyan, Python backend and AI engineer, through a rotating underground town. One level per job, and the top is still being built.">
+  <meta property="og:url" content="https://haykeminyan.is-a.dev/">
+  <meta property="og:image" content="https://haykeminyan.is-a.dev/icons/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A spiral stair rising through a lit underground town, with the name Ayk Eminyan">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"Person","name":"Ayk Eminyan","url":"https://aykeminyan.com/","jobTitle":"Python backend and AI engineer","address":{"@type":"PostalAddress","addressLocality":"Porto","addressCountry":"PT"},"alumniOf":"Lomonosov Moscow State University","sameAs":["https://github.com/haykeminyan","https://linkedin.com/in/haykeminyan","https://haykeminyan.is-a.dev/"]}
+  </script>
+  <script>document.documentElement.classList.add('js')</script>
+  <link rel="preload" href="fonts/stencil-800.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="modulepreload" href="vendor/three.bundle.js">
+  <link rel="stylesheet" href="silo/style.css">
 </head>
 <body>
-<div class="wrap">
+  <a class="skip" href="#level-0">Skip to the first level</a>
+  <canvas id="shaft" aria-hidden="true"></canvas>
+  <div class="shade" aria-hidden="true"></div>
 
-  <div class="topbar">
-    <div class="topbar-row">
-      <div class="prompt"><span class="path">haykeminyan@ops</span>:<span class="cmd">~$</span> system_status --watch<span class="cursor"></span></div>
-      <div class="clock" id="clock">--:--:-- UTC</div>
-    </div>
-    <div class="status-pill pending" id="overallPill">
-      <span class="dot"></span><span id="overallText">initializing</span>
-    </div>
+  <header>
+    <a href="#ground">Ayk Eminyan</a>
+    <nav aria-label="Elsewhere">
+      <a href="https://github.com/haykeminyan">GitHub</a>
+      <a href="https://linkedin.com/in/haykeminyan">LinkedIn</a>
+      <a href="https://aykeminyan.com/">Contact</a>
+    </nav>
+  </header>
 
+  <main>
+    <section class="stop on" id="ground">
+      <div class="pin"><div class="copy">
+        <h1>Ayk Eminyan</h1>
+        <p>I build Python backends and AI agents. This is the whole climb, one level per job, from the ground to the part that is still being built. Scroll to start walking.</p>
+      </div></div>
+    </section>
+
+    <section class="stop level" id="level-0">
+      <div class="pin"><div class="copy">
+        <p class="sign"><span class="num">00</span><span class="dept">Foundation</span></p>
+        <h2>Lomonosov Moscow State University</h2>
+        <p class="when">Where it starts</p>
+        <p class="what">Mathematics and computational analysis. Every level above stands on this one.</p>
+      </div></div>
+    </section>
+
+    <section class="stop level" id="level-1">
+      <div class="pin"><div class="copy">
+        <p class="sign"><span class="num">01</span><span class="dept">The Mines</span></p>
+        <h2>DataNerds</h2>
+        <p class="when">2019–2020</p>
+        <p class="what">The first job in data: scraping real-world datasets and analysing what came out.</p>
+      </div></div>
+    </section>
+
+    <section class="stop level" id="level-2">
+      <div class="pin"><div class="copy">
+        <p class="sign"><span class="num">02</span><span class="dept">Housing</span></p>
+        <h2>Realtify</h2>
+        <p class="when">2020–2021, Czech Republic</p>
+        <p class="what">The first production back end. Pipelines that scraped real-estate listings, with admin features, dynamic filters and custom reports on top.</p>
+        <p class="with">BeautifulSoup, pandas, aiohttp, Google Maps</p>
+      </div></div>
+    </section>
+
+    <section class="stop level" id="level-3">
+      <div class="pin"><div class="copy">
+        <p class="sign"><span class="num">03</span><span class="dept">Mechanical</span></p>
+        <h2>PriceHubble</h2>
+        <p class="when">2021–2023, Switzerland</p>
+        <p class="what">Built and ran the FastAPI microservices that route live traffic to machine-learning models. Led the move from Flask to FastAPI, and set the API contracts with the Angular team.</p>
+        <p class="with">FastAPI, Flask, Kubernetes, GCP, Pytest</p>
+      </div></div>
+    </section>
+
+    <section class="stop level" id="level-4">
+      <div class="pin"><div class="copy">
+        <p class="sign"><span class="num">04</span><span class="dept">Records</span></p>
+        <h2>PM Solution</h2>
+        <p class="when">2023–2024, full-stack engineer</p>
+        <p class="what">Custom accounting and business-management applications, from the Django back end to the Angular screens.</p>
+        <p class="with">Django, Angular, Docker Compose, Nginx</p>
+      </div></div>
+    </section>
+
+    <section class="stop level" id="level-5">
+      <div class="pin"><div class="copy">
+        <p class="sign"><span class="num">05</span><span class="dept">The Gate</span></p>
+        <h2>South Gate Armenia</h2>
+        <p class="when">2024, contract backend engineer</p>
+        <p class="what">A microblogging platform with a KYC check at the door, plus custom Django Admin dashboards.</p>
+        <p class="with">Django, Google OAuth, DigitalOcean Spaces, Vercel, Pytest</p>
+      </div></div>
+    </section>
+
+    <section class="stop level" id="level-6">
+      <div class="pin"><div class="copy">
+        <p class="sign"><span class="num">06</span><span class="dept">The Farm</span></p>
+        <h2>Culture Aggregator and Baregorc</h2>
+        <p class="when">2025, independent</p>
+        <p class="what">Two platforms grown from an empty repository to production. One gathers exhibitions and cultural events; the other is a multilingual directory of verified Armenian charities.</p>
+        <p class="with">FastAPI, Django, GraphQL, PostgreSQL, Redis, Celery</p>
+        <p class="doors"><a href="https://exhibitions.baregorc.com">See the exhibitions</a> <a href="https://baregorc.com">Visit Baregorc</a></p>
+      </div></div>
+    </section>
+
+    <section class="stop level" id="level-7">
+      <div class="pin"><div class="copy">
+        <p class="sign"><span class="num">07</span><span class="dept">Waterworks</span></p>
+        <h2>DataHatch</h2>
+        <p class="when">2025–2026, contract</p>
+        <p class="what">Moved the data of a language-tutor SaaS out of Azure Cosmos DB and into PostgreSQL and MongoDB. Shipped a task board in one sprint.</p>
+        <p class="with">FastAPI, Azure Cosmos DB, PostgreSQL, MongoDB</p>
+      </div></div>
+    </section>
+
+    <section class="stop level" id="level-8">
+      <div class="pin"><div class="copy">
+        <p class="sign"><span class="num">08</span><span class="dept">The Market</span></p>
+        <h2>ShopLux and Armenian Casa</h2>
+        <p class="when">2026 to now</p>
+        <p class="what">A multi-vendor fashion marketplace, built solo, with an AI shopping assistant. One change to the assistant cut tokens per request by about half. Next door, Armenian Casa tells Armenian history and teaches Western Armenian.</p>
+        <p class="with">Pydantic AI, pgvector, FastAPI, Stripe, RabbitMQ</p>
+        <p class="doors"><a href="https://shoplux.casa">Shop ShopLux</a> <a href="https://history.baregorc.com">Explore Armenian Casa</a></p>
+      </div></div>
+    </section>
+
+    <section class="stop level" id="level-9">
+      <div class="pin"><div class="copy">
+        <p class="sign"><span class="num">09</span><span class="dept">Under Construction</span></p>
+        <h2>The stair is not finished</h2>
+        <p class="what">It gets one new step every week. Today it stands <span id="weeks">many</span> steps above The Market, and the crane is bringing another. I am open to backend roles and new projects, so the next level could be yours.</p>
+        <p class="doors"><a class="main" href="https://aykeminyan.com/">Build the next level</a> <a href="#ground">Back to the ground</a></p>
+      </div></div>
+    </section>
+  </main>
+
+  <nav id="rail" aria-label="Levels"></nav>
+  <div class="controls">
+    <button id="auto" type="button" aria-pressed="false">Climb for me</button>
+    <button id="sound" type="button" aria-pressed="false">Sound off</button>
+    <p class="count"><span id="steps">0</span> steps climbed</p>
   </div>
 
-  <div class="banner" id="errorBanner"></div>
-
-  <div class="grid" id="cardsGrid"></div>
-
-  <div class="log-panel">
-    <div class="log-header">
-      <span>$ tail -f /var/log/monitor.log</span>
-      <span class="sweep" id="sweepInfo">waiting for first sweep</span>
-    </div>
-    <div class="log-body" id="logBody">
-      <div class="log-line log-empty">// log is empty, waiting for first sweep...</div>
-    </div>
-  </div>
-
-  <div class="footer">
-    <div class="countdown">next check in <b id="countdownVal">60</b>s</div>
-    <div class="countdown">interval: 60s · history: last 20 checks</div>
-  </div>
-
-</div>
-
-<script>
-(function(){
-  var PROJECTS = [
-    { url: "https://baregorc.com/",          name: "baregorc.com" },
-    { url: "https://travelculturehub.com/",  name: "travelculturehub.com" },
-    { url: "https://www.shoplux.casa/",      name: "shoplux.casa" }
-  ];
-  var TIMEOUT_MS = 8000;
-  var POLL_MS = 60000;
-  var HISTORY_LEN = 20;
-  var MAX_LOG_LINES = 200;
-
-  var state = {
-    history: {},   // project url -> array of {ok, time}
-    countdown: POLL_MS / 1000,
-    inFlight: false
-  };
-
-  PROJECTS.forEach(function(p){ state.history[p.url] = []; });
-
-  var elGrid       = document.getElementById('cardsGrid');
-  var elLog         = document.getElementById('logBody');
-  var elClock       = document.getElementById('clock');
-  var elOverallPill = document.getElementById('overallPill');
-  var elOverallText = document.getElementById('overallText');
-  var elCountdown   = document.getElementById('countdownVal');
-  var elSweepInfo   = document.getElementById('sweepInfo');
-  var elBanner      = document.getElementById('errorBanner');
-
-  function shortName(url){
-    try{
-      var u = new URL(url);
-      return u.hostname.replace(/^www\./, '');
-    }catch(e){ return url; }
-  }
-
-  function fmtTime(iso){
-    if(!iso) return '—';
-    var d = new Date(iso);
-    if(isNaN(d.getTime())) return iso;
-    return d.toISOString().substr(11,8) + ' UTC';
-  }
-
-  function pad(n){ return n < 10 ? '0'+n : ''+n; }
-
-  function tickClock(){
-    var d = new Date();
-    elClock.textContent = pad(d.getUTCHours())+':'+pad(d.getUTCMinutes())+':'+pad(d.getUTCSeconds())+' UTC';
-  }
-
-  function renderCards(results){
-    var byProject = {};
-    (results || []).forEach(function(r){ byProject[r.project] = r; });
-
-    elGrid.innerHTML = '';
-    PROJECTS.forEach(function(p){
-      var r = byProject[p.url];
-      var known = !!r;
-      var ok = known && r.ok;
-      var cls = !known ? 'pending' : (ok ? 'ok' : 'bad');
-
-      var card = document.createElement('div');
-      card.className = 'card ' + cls;
-
-      var codeText = !known ? '···' : (ok ? 'REACHABLE' : 'UNREACHABLE');
-
-      var hist = state.history[p.url] || [];
-      var histHtml = '';
-      var padded = HISTORY_LEN - hist.length;
-      for(var i=0;i<padded;i++) histHtml += '<div class="tick empty" title="no data"></div>';
-      hist.forEach(function(h){
-        histHtml += '<div class="tick '+(h.ok?'ok':'bad')+'" title="'+fmtTime(h.time)+' — '+(h.ok?'reachable':'unreachable')+'"></div>';
-      });
-
-      card.innerHTML =
-        '<div class="card-top">'+
-          '<div class="card-name">'+p.name+'</div>'+
-          '<div class="card-badge '+cls+'">'+(!known?'pending':(ok?'up':'down'))+'</div>'+
-        '</div>'+
-        '<div class="card-code '+cls+'">'+codeText+'</div>'+
-        '<div class="card-meta">'+
-          (known ? ('checked: '+fmtTime(r.current_time)) : 'not checked yet') +
-          (known && r.error ? ('<br><span class="err">'+escapeHtml(r.error)+'</span>') : '') +
-        '</div>'+
-        '<div class="history">'+histHtml+'</div>';
-
-      elGrid.appendChild(card);
-    });
-  }
-
-  function escapeHtml(s){
-    return String(s).replace(/[&<>"']/g, function(c){
-      return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
-    });
-  }
-
-  function pushLog(html){
-    var wasEmpty = elLog.querySelector('.log-empty');
-    if(wasEmpty) elLog.innerHTML = '';
-    var line = document.createElement('div');
-    line.className = 'log-line';
-    line.innerHTML = html;
-    elLog.appendChild(line);
-    while(elLog.children.length > MAX_LOG_LINES){
-      elLog.removeChild(elLog.firstChild);
-    }
-    elLog.scrollTop = elLog.scrollHeight;
-  }
-
-  function updateOverall(results){
-    if(!results || !results.length){
-      elOverallPill.className = 'status-pill pending';
-      elOverallText.textContent = 'no data';
-      return;
-    }
-    var upCount = results.filter(function(r){
-      return r.ok;
-    }).length;
-    var total = results.length;
-    if(upCount === total){
-      elOverallPill.className = 'status-pill ok';
-      elOverallText.textContent = total+'/'+total+' operational';
-    }else if(upCount === 0){
-      elOverallPill.className = 'status-pill bad';
-      elOverallText.textContent = 'all services down';
-    }else{
-      elOverallPill.className = 'status-pill bad';
-      elOverallText.textContent = upCount+'/'+total+' operational — degraded';
-    }
-  }
-
-  function showBanner(msg){
-    if(!msg){ elBanner.classList.remove('show'); elBanner.textContent = ''; return; }
-    elBanner.textContent = msg;
-    elBanner.classList.add('show');
-  }
-
-  function pingProject(p){
-    var controller = new AbortController();
-    var timeoutId = setTimeout(function(){ controller.abort(); }, TIMEOUT_MS);
-
-    // mode:'no-cors' is required to even fire a cross-origin request from a
-    // static page with no backend. Trade-off: the browser hides the real
-    // response (opaque), so we can only tell "reached the server" from
-    // "network/DNS/timeout failure" — not real HTTP status codes.
-    return fetch(p.url, { method:'GET', mode:'no-cors', cache:'no-store', signal:controller.signal })
-      .then(function(){
-        clearTimeout(timeoutId);
-        return { project:p.url, ok:true, current_time:new Date().toISOString(), error:null };
-      })
-      .catch(function(err){
-        clearTimeout(timeoutId);
-        var msg = (err && err.name === 'AbortError') ? 'timeout after '+(TIMEOUT_MS/1000)+'s' : (err.message || 'network error');
-        return { project:p.url, ok:false, current_time:new Date().toISOString(), error:msg };
-      });
-  }
-
-  function runCheck(){
-    if(state.inFlight) return;
-    state.inFlight = true;
-    var startedAt = performance.now();
-    var nowLabel = new Date().toISOString().substr(11,8);
-
-    Promise.all(PROJECTS.map(pingProject)).then(function(results){
-      var elapsed = Math.round(performance.now() - startedAt);
-
-      results.forEach(function(r){
-        if(!state.history[r.project]) state.history[r.project] = [];
-        state.history[r.project].push({ ok:r.ok, time:r.current_time });
-        if(state.history[r.project].length > HISTORY_LEN) state.history[r.project].shift();
-
-        var cls = r.ok ? 'ok' : 'bad';
-        pushLog('<span class="t">'+nowLabel+'</span>  GET  '+shortName(r.project).padEnd(24,' ')+
-                '  <span class="'+cls+'">'+(r.ok ? 'REACHABLE' : 'UNREACHABLE')+'</span>' +
-                (r.error ? ('  '+escapeHtml(r.error)) : ''));
-      });
-
-      renderCards(results);
-      updateOverall(results);
-      showBanner(null);
-      elSweepInfo.textContent = 'sweep completed in '+elapsed+'ms';
-      state.inFlight = false;
-      state.countdown = POLL_MS / 1000;
-    });
-  }
-
-  // countdown / clock ticking
-  setInterval(function(){
-    tickClock();
-    state.countdown -= 1;
-    if(state.countdown <= 0){
-      elCountdown.textContent = '0';
-      runCheck();
-    }else{
-      elCountdown.textContent = state.countdown;
-    }
-  }, 1000);
-
-  // initial paint
-  renderCards([]);
-  tickClock();
-  runCheck();
-})();
-</script>
+  <script type="module" src="silo/main.js" onerror="document.documentElement.classList.remove('js')"></script>
 </body>
 </html>
